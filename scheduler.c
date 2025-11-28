@@ -86,6 +86,119 @@ int run_dispatcher(Process *procTable, size_t nprocs, int algorithm, int modalit
         procTable[p].response_time = 0;
         procTable[p].completed = false;
     }
+        if(algorithm == FCFS){
+            while(get_queue_size() > 0){
+            int tempo = 0;
+                for(int p =0; p < nprocs; p++){
+                    for(int t = 0; t < duration; t++){
+                    procTable[p].lifecycle[t] = Running;
+                    procTable[p].response_time = t; 
+                    if(procTable[p].burst + tempo == t){
+                    procTable[p].lifecycle[t] = Finished;
+                    procTable[p].return_time = t;
+                    procTable[p].completed = true;
+                    tempo = t;
+                    dequeue();
+                }
+            }
+         }
+        }
+    }
+    if(algorithm == SJF){
+        qsort(procTable, nprocs, sizeof(Process), compareBurst);
+        if(modality == NONPREEMPTIVE){
+        while(get_queue_size() > 0){
+            int tempo = 0;
+                for(int p =0; p < nprocs; p++){
+                    for(int t = 0; t < duration; t++){
+                    procTable[p].lifecycle[t] = Running;
+                    procTable[p].response_time = t; 
+                    if(procTable[p].burst + tempo == t){
+                    procTable[p].lifecycle[t] = Finished;
+                    procTable[p].return_time = t;
+                    procTable[p].completed = true;
+                    tempo = t;
+                    dequeue();
+                }
+            }
+         }
+        }
+
+    }else if(modality == PREEMPTIVE){
+        while(get_queue_size() > 0){
+                for(int p =0; p < nprocs; p++){
+                    for(int t = 0; t < duration; t++){
+                    procTable[p].lifecycle[t] = Running;
+                    procTable[p].response_time = t; 
+                    
+
+                    if(procTable[p].burst == 1){
+                    procTable[p].lifecycle[t] = Finished;
+                    procTable[p].return_time = t;
+                    procTable[p].completed = true;
+                }
+                Process  *volatileprocess = dequeue();
+                volatileprocess->burst -= 1;
+                if(volatileprocess->burst != 0){
+                    enqueue(volatileprocess);
+                    qsort(procTable, nprocs, sizeof(Process), compareBurst);
+                }
+                
+            }
+         }
+        }
+        
+    }
+}
+    if(algorithm == RR){
+        while(get_queue_size() > 0){
+            qsort(procTable, nprocs, sizeof(Process), compareArrival);
+            int executed = 0;
+                for(int p =0; p < nprocs; p++){
+                    for(int t = 0; t < duration; t++){
+                    procTable[p].lifecycle[t] = Running;
+                    procTable[p].response_time = t; 
+                    procTable[p].lifecycle[t] = Finished;
+                    procTable[p].return_time = t;
+                    procTable[p].completed = true;
+                    dequeue();
+                    if(executed == quantum){
+                        Process *volatileprocess = dequeue();
+                        volatileprocess->burst -= executed;
+                        executed = 0;
+                        qsort(procTable, nprocs, sizeof(Process), compareArrival);
+                    }
+                }
+            }
+         }
+        }
+    if(algorithm == PRIORITIES){
+        qsort(procTable, nprocs, sizeof(Process), comparePriority);
+        if(modality == NONPREEMPTIVE){
+        while(get_queue_size() > 0){
+            int tempo = 0;
+                for(int p =0; p < nprocs; p++){
+                    for(int t = 0; t < duration; t++){
+                    procTable[p].lifecycle[t] = Running;
+                    procTable[p].response_time = t; 
+                    if(procTable[p].burst + tempo == t){
+                    procTable[p].lifecycle[t] = Finished;
+                    procTable[p].return_time = t;
+                    procTable[p].completed = true;
+                    tempo = t;
+                    dequeue();
+                }
+            }
+         }
+        }
+    }
+        if(modality == PREEMPTIVE){
+
+        }
+
+    }
+
+    
 
     printSimulation(nprocs,procTable,duration);
 
