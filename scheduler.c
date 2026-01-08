@@ -67,9 +67,12 @@ int getCurrentBurst(Process* proc, int current_time){
     return burst;
 }
 
-int run_dispatcher(Process *procTable, size_t nprocs, int algorithm, int modality, int quantum){
+int getRemainingBurst(Process* proc, int current_time) {
+    int burst_consumed = getCurrentBurst(proc, current_time);
+    return proc->burst - burst_consumed;
+}
 
-    Process * _proclist;
+int run_dispatcher(Process *procTable, size_t nprocs, int algorithm, int modality, int quantum){
 
     qsort(procTable,nprocs,sizeof(Process),compareArrival);
 
@@ -86,8 +89,132 @@ int run_dispatcher(Process *procTable, size_t nprocs, int algorithm, int modalit
         procTable[p].response_time = 0;
         procTable[p].completed = false;
     }
+  
+    Process* current_process = NULL;
+    int next_arrival = 0;
+    int quantum_counter = 0; 
+ 
+    for (int t = 0; t < duration; t++) {
+        
+        // Afegim els processos que arriben en aquest instant a la cua
+        while (next_arrival < nprocs && procTable[next_arrival].arrive_time == t) {
+            enqueue(&procTable[next_arrival]);
+            next_arrival++;
+        }
+
+        // Si no hi ha procés executant-se, treiem un de la cua
+        if (current_process == NULL || current_process->completed || 
+            (algorithm == RR && quantum_counter >= quantum)) {
+            
+            // Si el procés actual ha esgotat el quantum però no ha acabat, tornar-lo a la cua
+            if (current_process != NULL && !current_process->completed && 
+                algorithm == RR && quantum_counter >= quantum) {
+                enqueue(current_process);
+            }
+
+            // Per SJF (non-preemptive), ordenar la cua per burst abans de treure el procés
+            if (algorithm == SJF && get_queue_size() > 0) {
+                Process* list = transformQueueToList();
+                size_t queue_size = get_queue_size();
+                qsort(list, queue_size, sizeof(Process), compareBurst);
+                setQueueFromList(list);
+                free(list);
+            }
+            
+            // Per PRIORITIES, ordenar la cua per prioritat abans de treure el procés
+            if (algorithm == PRIORITIES && get_queue_size() > 0) {
+                Process* list = transformQueueToList();
+                size_t queue_size = get_queue_size();
+                qsort(list, queue_size, sizeof(Process), comparePriority);
+                setQueueFromList(list);
+                free(list);
+            }
+
+            current_process = dequeue();
+            quantum_counter = 0;
+        }
+
+        // SJRT i PRIORITIES: Comprovar preempció cada cicle (només en mode preemptive)
+        if ((algorithm == SJF || algorithm == PRIORITIES) && modality == PREEMPTIVE && 
+            current_process != NULL && !current_process->completed && get_queue_size() > 0) {
+            
+            Process* list = transformQueueToList();
+            size_t queue_size = get_queue_size();
+            
+            int should_preempt = 0;
+            
+            for (int i = 0; i < queue_size; i++) {
+                int preempt_condition = 0;
+                
+                if (algorithm == SJF) {
+                    // SJRT: Comparar temps restant
+                    preempt_condition = (list[i].burst < current_process->burst);
+                } else if (algorithm == PRIORITIES) {
+                    // PRIORITIES: Comparar prioritat (menor = més prioritat)
+                    preempt_condition = (list[i].priority < current_process->priority);
+                }
+                
+                if (preempt_condition) {
+                    should_preempt = 1;
+                    break;
+                }
+            }
+            
+            free(list);  
+            
+            if (should_preempt) {
+                enqueue(current_process);
+                
+                list = transformQueueToList();
+                queue_size = get_queue_size();
+                
+                if (algorithm == SJF) {
+                    qsort(list, queue_size, sizeof(Process), compareBurst);
+                } else if (algorithm == PRIORITIES) {
+                    qsort(list, queue_size, sizeof(Process), comparePriority);
+                }
+                setQueueFromList(list);
+                
+                current_process = dequeue();
+                
+                free(list);
+            }
+        }
+
+        if (current_process != NULL) {
+
+            current_process->lifecycle[t] = Running;
+
+            int burst_consumed = getCurrentBurst(current_process, t + 1);
+            
+            if (burst_consumed == 1) {
+                current_process->response_time = t - current_process->arrive_time;
+            }
+            
+            if (burst_consumed >= current_process->burst) {
+                current_process->lifecycle[t+1] = Finished;
+                current_process->completed = true;
+                current_process->return_time = t + 1 - current_process->arrive_time;
+            }
+
+            if (algorithm == RR) {
+                quantum_counter++;
+            }
+        }
+
+        for (int p = 0; p < nprocs; p++) {
+            if (procTable[p].arrive_time <= t && !procTable[p].completed && 
+                &procTable[p] != current_process) {
+                procTable[p].lifecycle[t] = Bloqued;
+                procTable[p].waiting_time++;
+            }
+        }
+
+    }
 
     printSimulation(nprocs,procTable,duration);
+
+
 
     for (int p=0; p<nprocs; p++ ){
         destroyProcess(procTable[p]);
